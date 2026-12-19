@@ -13,7 +13,7 @@ from concurrent.futures import Future
 from typing import Any
 
 from app.channels.allowed_users import parse_allowed_users
-from app.channels.base import Channel, ChannelStopTimeout
+from app.channels.base import Channel, ChannelStopTimeout, ChannelUnavailable
 from app.channels.connection_identity import attach_connection_identity
 from app.channels.inbound_files import coerce_file_size, safe_inbound_filename
 from app.channels.message_bus import (
@@ -312,6 +312,24 @@ class TelegramChannel(Channel):
         # thread is joining its cleanup after bootstrap cancellation/failure.
         if not self._polling_cleanup_started:
             loop.stop()
+
+    async def send_notification(self, *, target: str, text_markdown: str) -> None:
+        """Send a private outbox message without changing conversational reply state."""
+        if not self.is_running or self._application is None:
+            raise ChannelUnavailable("Telegram is offline")
+        if not target.isascii() or not target.isdecimal() or target.startswith("0"):
+            raise ValueError("Expected a private Telegram user ID")
+
+        from telegram.error import BadRequest, NetworkError, TelegramError
+
+        try:
+            await self._application.bot.send_message(chat_id=int(target), text=text_markdown, disable_web_page_preview=True)
+        except BadRequest:
+            raise RuntimeError("Telegram rejected the notification") from None
+        except (NetworkError, ConnectionError, TimeoutError):
+            raise ChannelUnavailable("Telegram transport unavailable") from None
+        except TelegramError:
+            raise RuntimeError("Telegram notification failed") from None
 
     async def send(self, msg: OutboundMessage, *, _max_retries: int = 3) -> None:
         if not self._application:

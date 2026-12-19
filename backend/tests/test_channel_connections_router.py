@@ -275,7 +275,7 @@ def test_get_providers_uses_existing_channels_config(tmp_path):
     # Scheduled-task updates are pushed only where the provider implements
     # proactive push; Settings shows that per provider card.
     assert {name: item["proactive_notifications"] for name, item in by_provider.items()} == {
-        "telegram": False,
+        "telegram": True,
         "slack": False,
         "discord": False,
         "feishu": True,

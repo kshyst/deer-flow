@@ -11,6 +11,7 @@ router = APIRouter(prefix="/api/channels/notification-preferences", tags=["chann
 
 class ImNotificationPreferences(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    telegram: bool | None = None
     feishu: bool | None = None
     wecom: bool | None = None
     wechat: bool | None = None

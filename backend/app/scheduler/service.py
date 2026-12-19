@@ -807,6 +807,18 @@ class ScheduledTaskService:
                 if previous is not None and previous.get("thread_id") != execution_thread_id:
                     metadata["scheduled_previous_thread_id"] = previous["thread_id"]
             origin, title = await self._launch_provenance(task, queued, now=now)
+            if task.get("origin_thread_id") and task["schedule_type"] == "once":
+                # Use the admitted occurrence time so queue retries have identical inputs.
+                zone = ZoneInfo(validate_timezone(task["timezone"]))
+                when = datetime.fromisoformat(origin["scheduled_for"]).astimezone(zone)
+                phase = "This is a manual trial" if trigger == "manual" else "The scheduled time has arrived"
+                prompt = (
+                    f"{phase} ({when:%Y-%m-%d %H:%M:%S %Z}, {zone.key}). Execute this one-time task now. "
+                    "The scheduler handles timing and stops automatically after one scheduled run. "
+                    "For a reminder, your final reply is the reminder. Return only the requested message, "
+                    "without asking for the time, scheduling it again, or using a messaging tool.\n\n"
+                    + prompt
+                )
             result = await self._launch_run(
                 thread_id=execution_thread_id,
                 assistant_id=task.get("assistant_id"),

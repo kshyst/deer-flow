@@ -40,6 +40,7 @@ CHANNEL_DEFINITIONS: dict[str, ChannelDefinition] = {
             ChannelCredentialField("bot_username", "Bot username", transport_required=False),
         ),
         supports_streaming=True,
+        proactive_notifications=True,
     ),
     "slack": ChannelDefinition(
         "Slack",

@@ -67,10 +67,10 @@ async def enqueue(repo, *, owner="alice", provider="feishu", suffix="one"):
 @pytest.mark.anyio
 async def test_defaults_persist_and_disjoint_channel_edits_do_not_clobber(repositories):
     preferences, _ = repositories
-    assert await preferences.get("alice") == dict.fromkeys(("feishu", "wecom", "wechat", "qq"), True)
+    assert await preferences.get("alice") == dict.fromkeys(("feishu", "wecom", "wechat", "qq", "telegram"), True)
     await asyncio.gather(preferences.patch("alice", {"feishu": False}), preferences.patch("alice", {"qq": False}))
     values = await type(preferences)(preferences.sessions).get("alice")
-    assert values == {"feishu": False, "wecom": True, "wechat": True, "qq": False}
+    assert values == {"feishu": False, "wecom": True, "wechat": True, "telegram": True, "qq": False}
     assert (await preferences.get("bob"))["feishu"] is True
     assert (await preferences.patch("alice", {"feishu": None}))["feishu"] is True
     assert (await preferences.get("alice"))["qq"] is False
@@ -163,7 +163,7 @@ async def api(repositories, monkeypatch):
 async def test_api_partial_updates_auth_and_stale_tab_fencing(api):
     client, identity = api
     path = "/api/channels/notification-preferences"
-    assert (await client.patch(path, json={"feishu": False})).json() == {"feishu": False, "wecom": True, "wechat": True, "qq": True}
+    assert (await client.patch(path, json={"feishu": False})).json() == {"feishu": False, "wecom": True, "wechat": True, "telegram": True, "qq": True}
     identity.id = "bob"
     assert (await client.patch(path, json={"qq": False})).status_code == 409
     assert (await client.get(path)).status_code == 409
@@ -233,7 +233,7 @@ async def test_worker_preference_read_failure_parks_without_sending_or_spending_
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("provider", ["feishu", "wecom", "wechat", "qq"])
+@pytest.mark.parametrize("provider", ["feishu", "wecom", "wechat", "qq", "telegram"])
 async def test_normal_finalization_enqueues_only_enabled_channels_and_no_qq_group_fallback(repositories, provider):
     from app.scheduler.service import ScheduledTaskService
     from deerflow.persistence.channel_connections.model import ChannelConnectionRow
@@ -241,7 +241,7 @@ async def test_normal_finalization_enqueues_only_enabled_channels_and_no_qq_grou
     preferences, deliveries = repositories
     sessions = deliveries.session_factory
     async with sessions() as session, session.begin():
-        for channel in ("feishu", "wecom", "wechat", "qq"):
+        for channel in ("feishu", "wecom", "wechat", "qq", "telegram"):
             session.add(
                 ChannelConnectionRow(
                     id=channel,
@@ -264,7 +264,7 @@ async def test_normal_finalization_enqueues_only_enabled_channels_and_no_qq_grou
         await service._on_finalization(session, task, occurrence, events=("run_completed",))
     async with sessions() as session:
         rows = (await session.scalars(select(NotificationDeliveryRow))).all()
-    assert {row.provider for row in rows} == {"feishu", "wecom", "wechat", "qq"} - {provider}
+    assert {row.provider for row in rows} == {"feishu", "wecom", "wechat", "qq", "telegram"} - {provider}
     assert all(row.target != "group-member" for row in rows)
     assert sum(row.target == "feishu-group" for row in rows) == (0 if provider == "feishu" else 1)
 

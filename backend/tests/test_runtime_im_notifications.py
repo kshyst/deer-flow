@@ -513,7 +513,7 @@ async def test_sqlite_lock_owner_materializes_rows_and_serializes_opt_out(env):
         assert locked["run_completed"] is False
     async with sessions() as session:
         bob_rows = (await session.scalars(select(ImNotificationPreferenceRow).where(ImNotificationPreferenceRow.owner_user_id == "bob"))).all()
-        assert len(bob_rows) == 4
+        assert {row.provider for row in bob_rows} == {"feishu", "wecom", "wechat", "qq", "telegram"}
 
     await preferences.patch("alice", {"run_completed": True})
     await asyncio.gather(

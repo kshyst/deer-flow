@@ -40,7 +40,7 @@ async def schedule_task(
     prompt: str | None = None,
     stop_condition: str | None = None,
     schedule_type: Literal["once", "interval", "cron"] | None = None,
-    schedule_spec: dict[str, Any] | None = None,
+    schedule_spec: dict[str, Any] | str | None = None,
     timezone: str | None = None,
     context_mode: Literal["fresh_thread_per_run", "reuse_thread"] = "fresh_thread_per_run",
     goal_objective: str | None = None,
@@ -54,6 +54,10 @@ async def schedule_task(
     Use create only after the user asked for scheduled or recurring work. Ask
     first when the timing or the work itself is unclear. Write the title,
     prompt and stop_condition in the user's language.
+
+    For a simple one-time reminder, put the exact reminder text in the prompt.
+    Omit goal_objective and stop_condition. The scheduler handles the timing,
+    delivers the result to enabled channels and stops after the single run.
 
     Keep the parts of a task apart:
     - prompt: what every run does, written as instructions for a future run of
@@ -123,7 +127,7 @@ async def schedule_task(
         prompt: Instructions for every run, in the user's language; required for create.
         stop_condition: The user's stop rule in their own words; the run pauses its schedule when it holds.
         schedule_type: once, interval or cron; required for create.
-        schedule_spec: run_at (local wall-clock ISO time) for once, every_seconds for interval, or a five-field cron for cron.
+        schedule_spec: An object with run_at (local wall-clock ISO time) for once, every_seconds for interval, or a five-field cron for cron.
         timezone: IANA timezone the user named; omit to use the user's browser timezone on create or keep the saved one on update.
         context_mode: A new conversation for each run, or this conversation when the user asks for that.
         goal_objective: Optional outcome one run must achieve, at most 4000 characters after whitespace normalization.
@@ -138,6 +142,10 @@ async def schedule_task(
     capability = _capability(runtime, "interactive")
     if capability is None:
         return {"error": "Scheduled task management is unavailable in this run.", "code": "scheduler_tools_disabled", "status_code": 503}
+    # Some models supply the one-time ISO timestamp directly. The host still
+    # validates the timestamp, timezone, and future execution window.
+    if schedule_type == "once" and isinstance(schedule_spec, str):
+        schedule_spec = {"run_at": schedule_spec}
     # Plain types only: value rules come back as coded results, as in REST.
     request = {
         key: value

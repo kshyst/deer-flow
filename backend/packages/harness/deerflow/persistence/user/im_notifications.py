@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from deerflow.persistence.base import Base
 from deerflow.persistence.notification_deliveries.model import NotificationDeliveryRow
 
-IM_NOTIFICATION_PROVIDERS = ("feishu", "wecom", "wechat", "qq")
+IM_NOTIFICATION_PROVIDERS = ("feishu", "wecom", "wechat", "qq", "telegram")
 IM_RUNTIME_NOTIFICATION_EVENTS = ("run_completed", "run_failed", "human_input_requested")
 IM_NOTIFICATION_PREFERENCE_KEYS = (*IM_NOTIFICATION_PROVIDERS, *IM_RUNTIME_NOTIFICATION_EVENTS)
 RUNTIME_NOTIFICATION_SOURCE_KINDS = ("run", "human_input_request")

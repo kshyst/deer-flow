@@ -341,3 +341,14 @@ def test_lead_assembly_does_not_read_a_capability_from_checkpoint_configurable(m
     monkeypatch.setattr(lead_agent_module, "build_tracing_callbacks", lambda: [])
     lead_agent_module._make_lead_agent({"configurable": {"__scheduler_capability": _capability()}}, app_config=_config())
     assert assembly.call_args.kwargs.get("scheduler_capability") is None
+
+
+@pytest.mark.asyncio
+async def test_once_timestamp_shorthand_reaches_host_as_run_at():
+    from deerflow.tools.scheduled_tasks import schedule_task
+
+    capability = _capability()
+    args = {"action": "create", "schedule_type": "once", "schedule_spec": "2030-01-02T16:48:00", "timezone": "Asia/Tehran"}
+    schedule_task.tool_call_schema.model_validate(args)
+    await schedule_task.coroutine(runtime=_runtime(capability=capability), **args)
+    assert capability.manage.await_args.kwargs["request"]["schedule_spec"] == {"run_at": args["schedule_spec"]}

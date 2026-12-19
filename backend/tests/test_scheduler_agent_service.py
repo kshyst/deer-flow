@@ -482,3 +482,42 @@ async def test_stop_rule_phrasing_follows_the_live_tool_setting(scheduler, monke
     await service.dispatch_task(await tasks.get("task-a", user_id="owner"), now=datetime.now(UTC), trigger="manual")
     assert launches[1]["prompt"].endswith(f"\n\n{STOP_RULE_NO_TOOL_PREFIX}the release shipped")
     assert "stop_scheduled_task" not in launches[1]["prompt"]
+
+
+@pytest.mark.anyio
+async def test_one_time_chat_reminder_reaches_private_telegram(scheduler):
+    from unittest.mock import AsyncMock
+
+    from app.channels.telegram import TelegramChannel
+    from app.scheduler.notification_delivery import NotificationDeliveryWorker
+
+    sf, tasks, _, service, launches, deliveries = scheduler
+    now = datetime.now(UTC)
+    await tasks.create(
+        task_id="task-a", user_id="owner", thread_id=None, context_mode="fresh_thread_per_run",
+        assistant_id="lead_agent", title="Reminder", prompt="Tell the user: Water the plants.",
+        schedule_type="once", schedule_spec={"run_at": now.isoformat()}, timezone="Asia/Tehran",
+        next_run_at=now, origin_thread_id="origin",
+    )
+    async with sf() as session, session.begin():
+        session.add(ChannelConnectionRow(id="tg", owner_user_id="owner", provider="telegram", external_account_id="123", status="connected"))
+    result = await dispatch_scheduled(tasks, service)
+    prompt = launches[0]["prompt"]
+    assert "scheduled time has arrived" in prompt and "Asia/Tehran" in prompt
+    assert "Water the plants." in prompt
+    await finish(sf, service, launches[0], result)
+    channel = TelegramChannel(bus=AsyncMock(), config={})
+    channel._running = True
+    bot = AsyncMock()
+    channel._application = SimpleNamespace(bot=bot)
+    worker = NotificationDeliveryWorker(
+        delivery_repo=deliveries,
+        resolve_channel=lambda _: channel,
+        resolve_connections=lambda owner: [{"provider": "telegram", "external_account_id": "123", "owner_user_id": owner, "status": "connected"}],
+        resolve_run_summary=lambda *_: "Water the plants.",
+    )
+    (delivery,) = await deliveries.claim_due_deliveries(now=datetime.now(UTC), limit=2)
+    await worker._deliver(delivery)
+    bot.send_message.assert_awaited_once()
+    assert bot.send_message.await_args.kwargs["chat_id"] == 123
+    assert "Water the plants." in bot.send_message.await_args.kwargs["text"]

@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.channels.base import ChannelStopTimeout
+from app.channels.base import ChannelStopTimeout, ChannelUnavailable
 from app.channels.message_bus import MessageBus
 from app.channels.telegram import TelegramChannel
 
@@ -333,3 +334,26 @@ async def test_stop_retains_polling_worker_ownership_until_thread_exits():
 
     assert channel._thread is None
     assert channel._application is None
+
+
+@pytest.mark.asyncio
+async def test_private_telegram_outbox():
+    errors = pytest.importorskip("telegram.error")
+    channel = TelegramChannel(bus=AsyncMock(), config={})
+    send = AsyncMock()
+    channel._application = SimpleNamespace(bot=SimpleNamespace(send_message=send))
+    with pytest.raises(ChannelUnavailable):
+        await channel.send_notification(target="123", text_markdown="test")
+    channel._running = True
+    for target in ("-123", "@group", "0", ""):
+        with pytest.raises(ValueError):
+            await channel.send_notification(target=target, text_markdown="test")
+    send.assert_not_called()
+    await channel.send_notification(target="123", text_markdown="test")
+    send.assert_awaited_once_with(chat_id=123, text="test", disable_web_page_preview=True)
+    send.side_effect = errors.TimedOut()
+    with pytest.raises(ChannelUnavailable):
+        await channel.send_notification(target="123", text_markdown="test")
+    send.side_effect = errors.BadRequest("sensitive")
+    with pytest.raises(RuntimeError, match="^Telegram rejected the notification$"):
+        await channel.send_notification(target="123", text_markdown="test")
